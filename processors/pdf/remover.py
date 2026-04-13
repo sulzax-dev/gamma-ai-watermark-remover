@@ -52,28 +52,32 @@ class WatermarkRemover:
                                 del page.get_object()[NameObject("/Annots")]
                 
                 # 2. Attempt to remove "Gamma" images/XObjects
-                if "/Resources" in page and "/XObject" in page["/Resources"]:
+                if "/Resources" in page:
                     resources = page["/Resources"].get_object()
-                    xobjects = resources[NameObject("/XObject")].get_object()
-                    to_delete = []
-                    for name in xobjects:
-                        obj = xobjects[name].get_object()
-                        if obj.get("/Subtype") == "/Image":
-                            width = obj.get("/Width", 0)
-                            height = obj.get("/Height", 0)
+                    if "/XObject" in resources:
+                        xobjects = resources["/XObject"].get_object()
+                        to_delete = []
+                        for name in xobjects:
+                            try:
+                                obj = xobjects[name].get_object()
+                                if obj.get("/Subtype") == "/Image":
+                                    width = obj.get("/Width", 0)
+                                    height = obj.get("/Height", 0)
+                                    # Heuristic: Gamma badge is typically 575x137
+                                    if (560 <= width <= 590 and 120 <= height <= 150):
+                                        to_delete.append(name)
+                                        logger.info(f"MATCHED Gamma badge {name} on page {page_num + 1}")
+                            except Exception as e:
+                                logger.warning(f"Error checking xobject {name}: {e}")
                             
-                            # Heuristic: Gamma badge is typically 575x137
-                            # We use a small range for safety
-                            if 570 <= width <= 580 and 130 <= height <= 145:
-                                to_delete.append(name)
-                                logger.info(f"Detected Gamma badge {name} ({width}x{height}) on page {page_num + 1}")
-                            
-                    for name in to_delete:
-                        try:
-                            del xobjects[NameObject(name)]
-                            total_images_removed += 1
-                        except Exception as e:
-                            logger.warning(f"Could not delete image {name}: {e}")
+                        for name in to_delete:
+                            try:
+                                if name in xobjects:
+                                    del xobjects[name]
+                                total_images_removed += 1
+                                logger.info(f"Successfully removed badge image {name} from page {page_num+1}")
+                            except Exception as e:
+                                logger.warning(f"Could not delete image {name}: {e}")
                 
                 writer.add_page(page)
 
